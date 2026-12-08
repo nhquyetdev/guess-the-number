@@ -36,6 +36,9 @@ h2{font-size:24px;margin:0 0 12px;line-height:1.15}
 .field{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#0e2e26;color:var(--ink);padding:0 14px;font-size:16px}
 .num{font:700 30px 'Space Mono',monospace;letter-spacing:.35em;text-align:center;padding-left:.35em}
 .err{color:#ffb4a5;font-weight:600;min-height:1.5em}
+.ico{padding:0;width:46px;display:inline-grid;place-items:center}.ico.off{opacity:.5}
+.tiles i.g{background:#4fd17a;color:#0b2a17}.tiles i.y{background:var(--gold);color:#3a2a00}.tiles i.w{background:#fff;color:#7a8a84}
+.lg{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin:0 4px 0 10px}.lg.g{background:#4fd17a}.lg.y{background:var(--gold)}.lg.w{background:#fff}
 </style>
 </head>
 <body>
@@ -44,6 +47,8 @@ h2{font-size:24px;margin:0 0 12px;line-height:1.15}
   <div class="logo" id="logo">GUESS THE <b>NUMBER</b> PvP</div>
   <span class="tag" id="htag">2 players · online</span>
   <span class="sp"></span>
+  <button class="btn ghost ico" data-a="music" id="hmusic"></button>
+  <button class="btn ghost ico" data-a="sfx" id="hsfx"></button>
   <button class="btn ghost" data-a="lang" id="hlang" style="padding:0 14px">VI</button>
   <button class="btn ghost" data-a="quit" id="hquit" hidden>Quit</button>
 </header>
@@ -66,7 +71,7 @@ h2{font-size:24px;margin:0 0 12px;line-height:1.15}
 
 <style>
 .code{font:700 clamp(36px,8vw,56px)/1 'Space Mono',monospace;letter-spacing:.15em;color:var(--gold)}
-.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .mode{background:#0e2e26;border:2px solid var(--line);border-radius:14px;padding:14px;text-align:left;color:var(--ink);cursor:pointer}
 .mode.on{border-color:var(--gold);background:#2a4a2c}
 .mode b{display:block;font-size:18px}.mode span{font-size:14px;color:var(--mute)}
@@ -100,14 +105,17 @@ h2{font-size:24px;margin:0 0 12px;line-height:1.15}
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TURN_MS = 30000, PREFIX = 'doanso-pvp-v1-';
-const DEF_DIGITS = {hl:5, pos:4};
+const DEF_DIGITS = {hl:5, pos:4, col:4}, MODE_KEYS = ['hl','pos','col'], DIGIT_OPTS = [3,4,5,6];
 
 /* ---------- NGÔN NGỮ (EN mặc định) ---------- */
 const L = {
   en: {
     logo:'GUESS THE <b>NUMBER</b> PvP', tagHome:'2 players · online', quit:'Quit', vsBot:'vs bot', digitsN:n=>n+' digits',
     modes:{hl:['Higher or Lower','After a wrong guess you learn whether the secret is higher or lower.'],
-           pos:['How Many Right','After a wrong guess you learn how many digits are right in the right place.']},
+           pos:['How Many Right','After a wrong guess you learn how many digits are right in the right place.'],
+           col:['Colors','Each digit gets a color: green = right digit, right spot · yellow = right digit, wrong spot · white = not in the number.']},
+    legend:'<span class="lg g"></span>right spot<span class="lg y"></span>wrong spot<span class="lg w"></span>not in it',
+    music:'Music', sfx:'Sound effects',
     heroTitle:'Lock your number. Crack theirs.',
     heroSub:'Each player hides a secret number, then you take turns guessing each other’s. First to crack it wins.',
     ruleTurn:s=>`${s} seconds per turn. If the first player cracks it, the other still gets one last turn — crack it too and it’s a draw.`,
@@ -135,7 +143,10 @@ const L = {
   vi: {
     logo:'ĐOÁN <b>SỐ</b> PvP', tagHome:'2 người · online', quit:'Thoát', vsBot:'với máy', digitsN:n=>n+' chữ số',
     modes:{hl:['Lớn hay Nhỏ','Đoán sai sẽ biết số bí mật lớn hơn hay nhỏ hơn số vừa đoán.'],
-           pos:['Đúng mấy số','Đoán sai sẽ biết có bao nhiêu chữ số đúng cả giá trị lẫn vị trí.']},
+           pos:['Đúng mấy số','Đoán sai sẽ biết có bao nhiêu chữ số đúng cả giá trị lẫn vị trí.'],
+           col:['Màu sắc','Mỗi chữ số được tô màu: xanh = đúng số đúng vị trí · vàng = đúng số sai vị trí · trắng = sai số.']},
+    legend:'<span class="lg g"></span>đúng vị trí<span class="lg y"></span>sai vị trí<span class="lg w"></span>không có',
+    music:'Nhạc nền', sfx:'Hiệu ứng âm thanh',
     heroTitle:'Khoá số của bạn. Phá số của đối thủ.',
     heroSub:'Mỗi người giấu 1 dãy số bí mật rồi thay phiên đoán số của nhau. Ai phá khoá trước thì thắng.',
     ruleTurn:s=>`Mỗi lượt ${s} giây. Người đi trước đoán trúng thì người kia vẫn có 1 lượt gỡ — trúng nốt là hoà.`,
@@ -175,6 +186,13 @@ try { myName = localStorage.getItem('doanso-name') || ''; } catch(e) {}
 const tiles = (v, cls='') => `<span class="tiles ${cls}">${String(v).split('').map(d=>`<i>${esc(d)}</i>`).join('')}</span>`;
 const randNum = d => Array.from({length:d}, () => Math.floor(Math.random()*10)).join('');
 const cnt = (a, b) => { let n = 0; for (let k = 0; k < a.length; k++) if (a[k] === b[k]) n++; return n; };
+/* mode Màu: g = đúng số đúng vị trí, y = đúng số sai vị trí, w = sai số (xử lý chữ số trùng kiểu Wordle) */
+function colorFb(g, s){
+  const d = g.length, r = Array(d).fill('w'), left = {};
+  for (let k = 0; k < d; k++){ if (g[k] === s[k]) r[k] = 'g'; else left[s[k]] = (left[s[k]] || 0) + 1; }
+  for (let k = 0; k < d; k++){ if (r[k] !== 'g' && left[g[k]] > 0){ r[k] = 'y'; left[g[k]]--; } }
+  return r.join('');
+}
 const genCode = () => Array.from({length:5}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
 const msgText = m => { if (!m) return ''; if (typeof m === 'string') return m; const f = T()[m.k]; return typeof f === 'function' ? f(m.v) : f; };
 
@@ -186,11 +204,12 @@ function newState(){
 }
 function valid(v){ return typeof v === 'string' && v.length === S.digits && /^\d+$/.test(v); }
 function resetRound(first){
-  Object.assign(S, {phase:'setup', secrets:[null,null], hist:[[],[]], correct:[false,false], last:false, winner:null, rematch:[false,false], first, note:null});
+  Object.assign(S, {botC:null, phase:'setup', secrets:[null,null], hist:[[],[]], correct:[false,false], last:false, winner:null, rematch:[false,false], first, note:null});
 }
 function judge(g, s){
   if (g === s) return 'win';
   if (S.mode === 'hl') return +s > +g ? 'up' : 'down';
+  if (S.mode === 'col') return colorFb(g, s);
   return cnt(g, s);
 }
 function finish(w){ S.phase = 'end'; S.winner = w; S.last = false; if (w !== 'draw') S.wins[w]++; }
@@ -255,11 +274,17 @@ function botGuess(){
     const v = lo + Math.floor((hi - lo) * (.3 + Math.random()*.4));
     return String(v).padStart(d, '0');
   }
-  const N = 10**d, st = Math.floor(Math.random()*N);
-  for (let k = 0; k < N; k++){
-    const c = String((st + k) % N).padStart(d, '0');
-    if (h.every(x => cnt(x.g, c) === x.r) && !h.some(x => x.g === c)) return c;
+  // giữ danh sách ứng viên còn hợp lệ, lọc dần theo từng lượt đoán
+  const fb = S.mode === 'col' ? colorFb : cnt, all = S.hist[1];
+  if (!S.botC || S.botC.d !== d){ const N = 10**d, a = new Int32Array(N); for (let k = 0; k < N; k++) a[k] = k; S.botC = {d, a, n:N, seen:0}; }
+  const B = S.botC;
+  for (; B.seen < all.length; B.seen++){
+    const x = all[B.seen]; if (x.g === null) continue;
+    let m = 0;
+    for (let k = 0; k < B.n; k++){ const c = String(B.a[k]).padStart(d, '0'); if (c !== x.g && fb(x.g, c) === x.r) B.a[m++] = B.a[k]; }
+    B.n = m;
   }
+  if (B.n) return String(B.a[Math.floor(Math.random()*B.n)]).padStart(d, '0');
   return randNum(d);
 }
 
@@ -313,8 +338,83 @@ function leave(){
 function fail(m){ leave(); ui.screen = 'home'; ui.err = m; render(); }
 function send(m){ if (role === 'guest'){ if (conn && conn.open) conn.send(m); } else act(0, m); }
 
+/* ---------- ÂM THANH (tạo bằng Web Audio, không cần file) ---------- */
+const AU = {ctx:null, music:true, sfx:true, mG:null, sG:null, step:0, next:0, sig:''};
+try { AU.music = localStorage.getItem('doanso-music') !== '0'; AU.sfx = localStorage.getItem('doanso-sfx') !== '0'; } catch(e) {}
+const savePref = () => { try { localStorage.setItem('doanso-music', AU.music ? '1' : '0'); localStorage.setItem('doanso-sfx', AU.sfx ? '1' : '0'); } catch(e) {} };
+const hz = n => 440 * 2 ** ((n - 69) / 12);
+const CHORDS = [[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]]; // Fmaj7 Em7 Dm7 Cmaj7
+const PENTA = [72,74,76,79,81,84];
+function audioInit(){
+  if (AU.ctx){ if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  const c = AU.ctx = new C();
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600; lp.connect(c.destination);
+  AU.mG = c.createGain(); AU.mG.connect(lp);
+  AU.sG = c.createGain(); AU.sG.connect(c.destination);
+  const nb = c.createBuffer(1, c.sampleRate * .2, c.sampleRate), nd = nb.getChannelData(0);
+  for (let k = 0; k < nd.length; k++) nd[k] = Math.random() * 2 - 1;
+  AU.noise = nb; applyVol(); AU.next = c.currentTime + .1;
+  setInterval(schedule, 100);
+}
+function applyVol(){ if (!AU.ctx) return; const t = AU.ctx.currentTime;
+  AU.mG.gain.setTargetAtTime(AU.music ? .55 : 0, t, .3); AU.sG.gain.setTargetAtTime(AU.sfx ? .7 : 0, t, .05); }
+function tone(dest, type, f, t, dur, peak, att = .01){
+  const c = AU.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.value = f; o.connect(g); g.connect(dest);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.start(t); o.stop(t + dur + .05);
+}
+function hat(t){
+  const c = AU.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = AU.noise; f.type = 'highpass'; f.frequency.value = 7000; s.connect(f); f.connect(g); g.connect(AU.mG);
+  g.gain.setValueAtTime(.025, t); g.gain.exponentialRampToValueAtTime(.0001, t + .06); s.start(t); s.stop(t + .08);
+}
+function schedule(){
+  const c = AU.ctx, st = 60 / 70 / 2; // 70 BPM, bước móc đơn
+  if (!AU.music){ AU.next = c.currentTime + .1; return; }
+  while (AU.next < c.currentTime + .4){
+    const t = AU.next, s = AU.step, ch = CHORDS[Math.floor(s / 16) % 4];
+    if (s % 16 === 0) ch.forEach((n, k) => { tone(AU.mG, 'triangle', hz(n), t, st * 16, .035, .8); tone(AU.mG, 'sine', hz(n) * 1.004, t + k * .03, st * 16, .02, .9); });
+    if (s % 8 === 0) tone(AU.mG, 'sine', hz(ch[0] - 12), t, st * 6, .12, .02);
+    if (s % 8 === 5) tone(AU.mG, 'sine', hz(ch[0] - 5), t, st * 2, .07, .02);
+    if (s % 2 === 1) hat(t);
+    if (s % 2 === 0 && Math.random() < .32) tone(AU.mG, 'sine', hz(PENTA[Math.floor(Math.random() * PENTA.length)]), t, 1.2, .05, .005);
+    AU.next += st; AU.step++;
+  }
+}
+function sfx(kind){
+  if (!AU.ctx || !AU.sfx) return;
+  const t = AU.ctx.currentTime + .02, g = AU.sG;
+  if (kind === 'ting'){ tone(g, 'sine', 1318.5, t, .7, .22); tone(g, 'sine', 1975.5, t + .09, .9, .16); }
+  else if (kind === 'win') [72,76,79,84].forEach((n, k) => tone(g, 'triangle', hz(n), t + k * .12, .6, .2));
+  else if (kind === 'lose') [67,63,60].forEach((n, k) => tone(g, 'triangle', hz(n), t + k * .18, .7, .18));
+  else if (kind === 'draw') [72,79,72].forEach((n, k) => tone(g, 'triangle', hz(n), t + k * .15, .5, .16));
+}
+function soundFor(v){
+  const total = v.hist[0].length + v.hist[1].length;
+  const sig = v.phase === 'play' ? 'p' + v.turn + ':' + total : v.phase === 'end' ? 'e' + v.wins.join() : v.phase;
+  if (sig === AU.sig) return;
+  AU.sig = sig;
+  if (v.phase === 'play' && v.turn === v.me) sfx('ting');
+  else if (v.phase === 'end') sfx(v.winner === 'draw' ? 'draw' : v.winner === v.me ? 'win' : 'lose');
+}
+const ICON = {
+  music:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  sfx:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>'
+};
+function drawAudioBtns(){
+  for (const k of ['music','sfx']){
+    const b = $('#h' + k), on = AU[k];
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}${on ? '' : '<path d="M3 3l18 18"/>'}</svg>`;
+    b.classList.toggle('off', !on); b.title = T()[k]; b.setAttribute('aria-label', T()[k]); b.setAttribute('aria-pressed', on);
+  }
+}
+document.addEventListener('pointerdown', audioInit);
+document.addEventListener('keydown', audioInit);
+
 /* ---------- GIAO DIỆN ---------- */
-const modeName = k => T().modes[k][0], modeDesc = k => T().modes[k][1];
+const modeName = k => (T().modes[k] || T().modes.hl)[0], modeDesc = k => (T().modes[k] || T().modes.hl)[1];
 function homeHTML(){
   const t = T();
   const hashCode = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
@@ -328,6 +428,7 @@ function homeHTML(){
     <div class="rules">
       <div><b>${modeName('hl')}</b> · ${modeDesc('hl')}</div>
       <div><b>${modeName('pos')}</b> · ${modeDesc('pos')}</div>
+      <div><b>${modeName('col')}</b> · ${modeDesc('col')}</div>
       <div>${t.ruleTurn(TURN_MS/1000)}</div>
     </div>
   </div>
@@ -354,10 +455,11 @@ function resultHTML(r, d){
   if (r === 'down') return `<span class="r down">${t.lower}</span>`;
   return `<span class="r"><span class="pips">${Array.from({length:d},(_, k)=>`<s class="${k<r?'on':''}"></s>`).join('')}</span>${t.right(r, d)}</span>`;
 }
+const colTiles = (g, r) => `<span class="tiles sm">${String(g).split('').map((c, k) => `<i class="${r === 'win' ? 'g' : ('gyw'.includes(String(r)[k]) ? String(r)[k] : '')}">${esc(c)}</i>`).join('')}</span>`;
 function histHTML(list, d){
   if (!list.length) return `<p class="mute" style="margin:12px 0 0">${T().noGuess}</p>`;
   return `<ol class="hist">${list.map((x, k) => ({x, k})).reverse().map(({x, k}) =>
-    `<li><span class="n">#${k+1}</span>${x.g === null ? '<span class="mute">—</span>' : tiles(x.g, 'sm')}${resultHTML(x.r, d)}</li>`).join('')}</ol>`;
+    `<li><span class="n">#${k+1}</span>${x.g === null ? '<span class="mute">—</span>' : view.mode === 'col' ? colTiles(x.g, x.r) : tiles(x.g, 'sm')}${view.mode === 'col' && x.r !== 'win' && x.r !== 'time' ? '' : resultHTML(x.r, d)}</li>`).join('')}</ol>`;
 }
 function rangeHTML(list, d){
   if (view.mode !== 'hl') return '';
@@ -378,11 +480,11 @@ function lobbyHTML(v){
   </div>`}
   <div class="card">
     <h2>${t.mode}</h2>
-    <div class="modes">${['hl','pos'].map(k =>
+    <div class="modes">${MODE_KEYS.map(k =>
       `<button class="mode ${v.mode===k?'on':''}" data-a="mode" data-v="${k}" ${isHost?'':'disabled'}><b>${modeName(k)}</b><span>${modeDesc(k)}</span></button>`).join('')}</div>
     <div class="row" style="align-items:center;margin-top:14px">
       <span class="mute" style="flex:0 0 auto">${t.digits}</span>
-      <span class="seg" style="flex:0 0 auto">${[4,5].map(n => `<button data-a="dig" data-v="${n}" class="${v.digits===n?'on':''}" ${isHost?'':'disabled'}>${n}</button>`).join('')}</span>
+      <span class="seg" style="flex:0 0 auto">${DIGIT_OPTS.map(n => `<button data-a="dig" data-v="${n}" class="${v.digits===n?'on':''}" ${isHost?'':'disabled'}>${n}</button>`).join('')}</span>
     </div>
   </div>
   <div class="card">
@@ -425,6 +527,7 @@ function playHTML(v){
       </form>
       <div class="err" id="ferr"></div>
       ${rangeHTML(v.hist[me], d)}
+      ${v.mode === 'col' ? `<div class="range">${t.legend}</div>` : ''}
       ${histHTML(v.hist[me], d)}
     </div>
     <div class="card mine ${mine ? '' : 'active'}">
@@ -460,6 +563,7 @@ function render(){
   document.title = lang === 'en' ? 'Guess the Number PvP' : 'Đoán Số PvP';
   $('#logo').innerHTML = t.logo; $('#hquit').textContent = t.quit;
   $('#hlang').textContent = lang === 'en' ? 'VI' : 'EN';
+  drawAudioBtns();
   $('#hquit').hidden = ui.screen === 'home';
   if (ui.screen === 'home'){ $('#htag').textContent = t.tagHome; app.innerHTML = homeHTML(); return; }
   if (!view){ app.innerHTML = `<div class="card" style="text-align:center"><p>${esc(msgText(ui.msg))}</p></div>`; return; }
@@ -473,6 +577,7 @@ function render(){
     if (foc || key !== ui.draftKey) ng.focus({preventScroll:true});
   }
   ui.draftKey = key;
+  soundFor(v);
 }
 
 function readNum(){
@@ -495,8 +600,10 @@ document.addEventListener('click', e => {
   else if (a === 'bot'){ saveName(); ui.err = null; botRoom(); }
   else if (a === 'quit'){ leave(); ui.screen = 'home'; render(); }
   else if (a === 'copy'){ try { navigator.clipboard.writeText(view.code).then(() => { b.textContent = T().copied; }, () => {}); } catch(err) {} }
-  else if (a === 'mode' && S && view.me === 0){ S.mode = b.dataset.v; S.digits = DEF_DIGITS[S.mode]; sync(); }
-  else if (a === 'dig' && S && view.me === 0){ S.digits = +b.dataset.v; sync(); }
+  else if (a === 'mode' && S && view.me === 0 && MODE_KEYS.includes(b.dataset.v)){ S.mode = b.dataset.v; S.digits = DEF_DIGITS[S.mode]; sync(); }
+  else if (a === 'dig' && S && view.me === 0 && DIGIT_OPTS.includes(+b.dataset.v)){ S.digits = +b.dataset.v; sync(); }
+  else if (a === 'music'){ AU.music = !AU.music; savePref(); audioInit(); applyVol(); drawAudioBtns(); }
+  else if (a === 'sfx'){ AU.sfx = !AU.sfx; savePref(); audioInit(); applyVol(); drawAudioBtns(); }
   else if (a === 'start' && S){ resetRound(S.first); sync(); }
   else if (a === 'randsec'){ send({t:'secret', v:randNum(view.digits)}); }
   else if (a === 'rematch'){ send({t:'rematch'}); }
