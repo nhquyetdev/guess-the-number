@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guess the Number PvP</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+/* VOICE: bàn chơi đối kháng, nhanh gọn. IDEA: hai két sắt khoá số đối mặt. PICTURE: dãy ô số như ổ khoá.
+   COLOUR: nỉ xanh bàn cờ, ô số ngà, đỏ cà chua làm điểm nhấn, vàng cho "lớn hơn". TYPE: Be Vietnam Pro + Space Mono cho chữ số. LAYOUT: 1 cột, 2 bảng đối xứng khi chơi. */
+:root{--bg:#123a30;--bg2:#0b2720;--card:#1a4a3d;--line:#2b6553;--ink:#f4efe2;--mute:#a7c4b8;--acc:#ff5a3c;--gold:#ffd23f;--sky:#62c9ff;--tile:#f4efe2;--tink:#17332b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 80% at 50% 0,#1d5847,var(--bg) 55%,var(--bg2));color:var(--ink);font:16px/1.5 'Be Vietnam Pro',system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:960px;margin:0 auto;padding:18px max(4vw,14px) 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.logo{font-weight:800;font-size:22px;letter-spacing:.02em}.logo b{color:var(--acc)}
+.tag{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:14px;color:var(--mute)}
+header .sp{flex:1}
+.btn{min-height:46px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #b33a22;transition:transform .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b33a22}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);box-shadow:none}
+.btn.alt{background:var(--gold);color:#3a2a00;box-shadow:0 4px 0 #b8931a}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn:focus-visible,input:focus-visible,.mode:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 10px 30px #0004}
+h1{font-size:clamp(40px,9vw,68px);line-height:1.02;margin:0 0 6px;font-weight:800;text-wrap:balance}
+h2{font-size:24px;margin:0 0 12px;line-height:1.15}
+.mute{color:var(--mute)}
+.tiles{display:inline-flex;gap:6px}
+.tiles i{font:700 clamp(20px,4vw,28px)/1 'Space Mono',monospace;font-style:normal;background:var(--tile);color:var(--tink);border-radius:8px;width:1.55em;height:1.9em;display:grid;place-items:center;box-shadow:inset 0 -4px 0 #0002,0 3px 0 #0005}
+.tiles.sm i{font-size:17px}
+.tiles.hid i{background:#0e2e26;color:var(--mute);box-shadow:inset 0 2px 6px #0007}
+.field{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#0e2e26;color:var(--ink);padding:0 14px;font-size:16px}
+.num{font:700 30px 'Space Mono',monospace;letter-spacing:.35em;text-align:center;padding-left:.35em}
+.err{color:#ffb4a5;font-weight:600;min-height:1.5em}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo" id="logo">GUESS THE <b>NUMBER</b> PvP</div>
+  <span class="tag" id="htag">2 players · online</span>
+  <span class="sp"></span>
+  <button class="btn ghost" data-a="lang" id="hlang" style="padding:0 14px">VI</button>
+  <button class="btn ghost" data-a="quit" id="hquit" hidden>Quit</button>
+</header>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start}
+.lock{display:flex;justify-content:center;gap:10px;margin:18px 0 6px}
+.lock i{font:700 clamp(30px,7vw,52px)/1 'Space Mono',monospace;font-style:normal;background:var(--tile);color:var(--tink);border-radius:12px;width:1.4em;height:1.8em;display:grid;place-items:center;box-shadow:inset 0 -6px 0 #0002,0 6px 0 #0006;animation:spin 2.4s infinite}
+.lock i:nth-child(2){animation-delay:.2s}.lock i:nth-child(3){animation-delay:.4s}.lock i:nth-child(4){animation-delay:.6s}.lock i:nth-child(5){animation-delay:.8s}
+@keyframes spin{0%,80%,100%{transform:none}88%{transform:translateY(-6px) rotateX(40deg)}}
+.stack{display:grid;gap:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.rules{display:grid;gap:10px;margin-top:16px}
+.rules div{background:#0e2e26;border-radius:12px;padding:12px 14px}
+.rules b{color:var(--gold)}
+@media(max-width:700px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main id="app"></main>
+</div>
+
+<style>
+.code{font:700 clamp(36px,8vw,56px)/1 'Space Mono',monospace;letter-spacing:.15em;color:var(--gold)}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mode{background:#0e2e26;border:2px solid var(--line);border-radius:14px;padding:14px;text-align:left;color:var(--ink);cursor:pointer}
+.mode.on{border-color:var(--gold);background:#2a4a2c}
+.mode b{display:block;font-size:18px}.mode span{font-size:14px;color:var(--mute)}
+.mode:disabled{cursor:default}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:42px;padding:0 18px;border:0;background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
+.seg button.on{background:var(--gold);color:#3a2a00}
+.pl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;background:#567}.dot.on{background:#5be38a}
+.turn{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.turn h2{margin:0;flex:1}
+.bar{height:10px;background:#0e2e26;border-radius:99px;overflow:hidden;margin-bottom:16px}
+.bar i{display:block;height:100%;background:var(--gold);transition:width .2s linear}.bar i.low{background:var(--acc)}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.board .card.active{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 10px 30px #0004}
+.hist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+.hist li{display:flex;align-items:center;gap:10px;background:#0e2e26;border-radius:10px;padding:6px 10px}
+.hist .n{color:var(--mute);font-size:13px;width:2em}
+.hist .r{margin-left:auto;font-weight:800;white-space:nowrap}
+.up{color:var(--gold)}.down{color:var(--sky)}.win{color:#5be38a}.time{color:var(--mute)}
+.pips{display:inline-flex;gap:4px;margin-right:6px;vertical-align:middle}.pips s{width:9px;height:9px;border-radius:50%;background:#355;text-decoration:none}.pips s.on{background:#5be38a}
+.gform{display:flex;gap:10px}.gform input{flex:1}
+.range{font-size:14px;color:var(--mute);margin-top:8px}
+.big{font-size:clamp(40px,9vw,64px);font-weight:800;line-height:1.05;margin:0}
+.note{background:#3d2a12;border:1px solid #7a5520;color:#ffdca0;border-radius:12px;padding:10px 14px;margin-bottom:14px}
+@media(max-width:700px){.board,.modes{grid-template-columns:minmax(0,1fr)}.board .mine{order:-1}}
+</style>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TURN_MS = 30000, PREFIX = 'doanso-pvp-v1-';
+const DEF_DIGITS = {hl:5, pos:4};
+
+/* ---------- NGÔN NGỮ (EN mặc định) ---------- */
+const L = {
+  en: {
+    logo:'GUESS THE <b>NUMBER</b> PvP', tagHome:'2 players · online', quit:'Quit', vsBot:'vs bot', digitsN:n=>n+' digits',
+    modes:{hl:['Higher or Lower','After a wrong guess you learn whether the secret is higher or lower.'],
+           pos:['How Many Right','After a wrong guess you learn how many digits are right in the right place.']},
+    heroTitle:'Lock your number. Crack theirs.',
+    heroSub:'Each player hides a secret number, then you take turns guessing each other’s. First to crack it wins.',
+    ruleTurn:s=>`${s} seconds per turn. If the first player cracks it, the other still gets one last turn — crack it too and it’s a draw.`,
+    play:'Play', yourName:'Your name', namePh:'Enter name', create:'Create room', codePh:'ROOM CODE', join:'Join room', bot:'Practice vs bot',
+    defName:'Player', hostDef:'Host', guestDef:'Guest', botName:'Bot',
+    hit:'Cracked!', timeout:'Time out', higher:'↑ Higher', lower:'↓ Lower', right:(r,d)=>`${r}/${d} right`,
+    noGuess:'No guesses yet.', range:(a,b)=>`The number is between <b>${a}</b> and <b>${b}</b>`,
+    roomCode:'Room code — send it to your opponent', copy:'Copy', copied:'Copied', opening:'Opening the room on the connection server…',
+    mode:'Mode', digits:'Digits', players:'Players', host:'host', waitOpp:'Waiting for an opponent…', start:'Start',
+    waitHost:'Waiting for the host to pick a mode and start.',
+    pickSecret:'Pick your secret number', setupInfo:(m,d)=>`${m} · ${d} digits (leading zeros and repeated digits allowed)`,
+    locked:'Locked.', waitPick:n=>`Waiting for ${n} to pick…`, lock:'Lock it', random:'Random',
+    oppLocked:n=>`${n} has locked their number.`, oppPicking:n=>`${n} is picking a number…`,
+    lastMine:'Your opponent cracked it! This is your last turn — crack it to draw.', lastOpp:n=>`${n} is taking their last turn.`,
+    yourTurn:'Your turn', theirTurn:n=>`${n}’s turn`, youFirst:'You go first', theyFirst:n=>`${n} goes first`,
+    crackTheirs:n=>`You crack ${n}’s number`, guess:'Guess', crackYours:n=>`${n} cracks your number`, yourSecret:'Your secret number',
+    draw:'Draw!', youWin:'You win!', theyWin:n=>`${n} wins!`, score:'Score', theirNum:n=>`${n}’s number`, yourNum:'Your number',
+    youGuessed:k=>`You guessed ${k} times`, theyGuessed:(n,k)=>`${n} guessed ${k} times`,
+    waitRematch:n=>`Waiting for ${n} to accept…`, rematch:'Play again', oppReady:' (opponent ready)',
+    needDigits:d=>`Enter exactly ${d} digits.`, codeLen:'Room codes are 5 letters.',
+    joining:c=>`Joining room ${c}…`, full:c=>`Room ${c} already has 2 players.`, lost:'Lost connection to the host.',
+    notFound:c=>`Room ${c} not found.`, netErr:t=>`Connection error: ${t}`, oppLeft:'Your opponent left. Waiting for someone new…',
+    noLib:'Couldn’t load the connection library (needs internet). You can still play vs the bot.'
+  },
+  vi: {
+    logo:'ĐOÁN <b>SỐ</b> PvP', tagHome:'2 người · online', quit:'Thoát', vsBot:'với máy', digitsN:n=>n+' chữ số',
+    modes:{hl:['Lớn hay Nhỏ','Đoán sai sẽ biết số bí mật lớn hơn hay nhỏ hơn số vừa đoán.'],
+           pos:['Đúng mấy số','Đoán sai sẽ biết có bao nhiêu chữ số đúng cả giá trị lẫn vị trí.']},
+    heroTitle:'Khoá số của bạn. Phá số của đối thủ.',
+    heroSub:'Mỗi người giấu 1 dãy số bí mật rồi thay phiên đoán số của nhau. Ai phá khoá trước thì thắng.',
+    ruleTurn:s=>`Mỗi lượt ${s} giây. Người đi trước đoán trúng thì người kia vẫn có 1 lượt gỡ — trúng nốt là hoà.`,
+    play:'Vào chơi', yourName:'Tên của bạn', namePh:'Nhập tên', create:'Tạo phòng', codePh:'MÃ PHÒNG', join:'Vào phòng', bot:'Chơi thử với máy',
+    defName:'Người chơi', hostDef:'Chủ phòng', guestDef:'Khách', botName:'Máy',
+    hit:'Trúng!', timeout:'Hết giờ', higher:'↑ Lớn hơn', lower:'↓ Nhỏ hơn', right:(r,d)=>`${r}/${d} đúng`,
+    noGuess:'Chưa có lượt đoán nào.', range:(a,b)=>`Số nằm trong khoảng <b>${a}</b> – <b>${b}</b>`,
+    roomCode:'Mã phòng — gửi cho đối thủ', copy:'Sao chép', copied:'Đã chép', opening:'Đang mở phòng trên máy chủ kết nối…',
+    mode:'Chế độ', digits:'Số chữ số', players:'Người chơi', host:'chủ phòng', waitOpp:'Đang chờ đối thủ vào…', start:'Bắt đầu',
+    waitHost:'Chờ chủ phòng chọn chế độ và bắt đầu.',
+    pickSecret:'Chọn số bí mật', setupInfo:(m,d)=>`${m} · ${d} chữ số (được dùng số 0 ở đầu và chữ số trùng nhau)`,
+    locked:'Đã khoá.', waitPick:n=>`Đang chờ ${n} chọn số…`, lock:'Khoá số', random:'Chọn ngẫu nhiên',
+    oppLocked:n=>`${n} đã khoá số.`, oppPicking:n=>`${n} đang chọn số…`,
+    lastMine:'Đối thủ đã đoán trúng! Đây là lượt gỡ cuối của bạn — trúng là hoà.', lastOpp:n=>`${n} đang có lượt gỡ cuối cùng.`,
+    yourTurn:'Lượt của bạn', theirTurn:n=>`Lượt của ${n}`, youFirst:'Bạn đi trước', theyFirst:n=>`${n} đi trước`,
+    crackTheirs:n=>`Bạn phá số của ${n}`, guess:'Đoán', crackYours:n=>`${n} phá số của bạn`, yourSecret:'Số bí mật của bạn',
+    draw:'Hoà!', youWin:'Bạn thắng!', theyWin:n=>`${n} thắng!`, score:'Tỉ số', theirNum:n=>`Số của ${n}`, yourNum:'Số của bạn',
+    youGuessed:k=>`Bạn đoán ${k} lần`, theyGuessed:(n,k)=>`${n} đoán ${k} lần`,
+    waitRematch:n=>`Đang chờ ${n} đồng ý chơi lại…`, rematch:'Chơi lại', oppReady:' (đối thủ đã sẵn sàng)',
+    needDigits:d=>`Cần đúng ${d} chữ số.`, codeLen:'Mã phòng gồm 5 chữ cái.',
+    joining:c=>`Đang vào phòng ${c}…`, full:c=>`Phòng ${c} đã đủ 2 người.`, lost:'Mất kết nối với chủ phòng.',
+    notFound:c=>`Không tìm thấy phòng ${c}.`, netErr:t=>`Lỗi kết nối: ${t}`, oppLeft:'Đối thủ đã rời phòng. Đang chờ người mới…',
+    noLib:'Không tải được thư viện kết nối (cần Internet). Vẫn chơi được với máy.'
+  }
+};
+let lang = 'en';
+try { if (localStorage.getItem('doanso-lang') === 'vi') lang = 'vi'; } catch(e) {}
+const T = () => L[lang];
+/* Ghi chú/tin nhắn hệ thống lưu dạng mã để mỗi máy hiện theo ngôn ngữ của mình */
+const noteText = n => !n ? '' : n.k === 'oppLeft' ? T().oppLeft : n.k === 'net' ? T().netErr(n.v) : '';
+
+let role = null, peer = null, conn = null, S = null, view = null, localDeadline = 0, botBusy = false;
+const ui = {screen:'home', msg:null, err:null, draftKey:''};
+let myName = '';
+try { myName = localStorage.getItem('doanso-name') || ''; } catch(e) {}
+
+const tiles = (v, cls='') => `<span class="tiles ${cls}">${String(v).split('').map(d=>`<i>${esc(d)}</i>`).join('')}</span>`;
+const randNum = d => Array.from({length:d}, () => Math.floor(Math.random()*10)).join('');
+const cnt = (a, b) => { let n = 0; for (let k = 0; k < a.length; k++) if (a[k] === b[k]) n++; return n; };
+const genCode = () => Array.from({length:5}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
+const msgText = m => { if (!m) return ''; if (typeof m === 'string') return m; const f = T()[m.k]; return typeof f === 'function' ? f(m.v) : f; };
+
+/* ---------- HOST ENGINE (chủ phòng giữ luật) ---------- */
+function newState(){
+  return {code:'', ready:false, phase:'lobby', mode:'hl', digits:5, names:[myName||T().hostDef,''], online:[true,false],
+    secrets:[null,null], turn:0, first:Math.random()<.5?0:1, hist:[[],[]], correct:[false,false], last:false,
+    winner:null, deadline:0, rematch:[false,false], note:null, wins:[0,0]};
+}
+function valid(v){ return typeof v === 'string' && v.length === S.digits && /^\d+$/.test(v); }
+function resetRound(first){
+  Object.assign(S, {phase:'setup', secrets:[null,null], hist:[[],[]], correct:[false,false], last:false, winner:null, rematch:[false,false], first, note:null});
+}
+function judge(g, s){
+  if (g === s) return 'win';
+  if (S.mode === 'hl') return +s > +g ? 'up' : 'down';
+  return cnt(g, s);
+}
+function finish(w){ S.phase = 'end'; S.winner = w; S.last = false; if (w !== 'draw') S.wins[w]++; }
+function doGuess(p, g){
+  const o = 1 - p, r = g === null ? 'time' : judge(g, S.secrets[o]);
+  S.hist[p].push({g, r});
+  if (r === 'win'){
+    S.correct[p] = true;
+    // người đi sau còn 1 lượt gỡ để công bằng số lượt
+    if (!S.correct[o] && S.hist[o].length < S.hist[p].length){ S.turn = o; S.last = true; S.deadline = Date.now()+TURN_MS; return; }
+    return finish(S.correct[o] ? 'draw' : p);
+  }
+  if (S.last) return finish(o);
+  S.turn = o; S.deadline = Date.now()+TURN_MS;
+}
+function act(p, m){
+  if (!S) return;
+  if (m.t === 'join' && p === 1){ S.names[1] = String(m.name || T().guestDef).slice(0,16) || T().guestDef; S.online[1] = true; S.note = null; }
+  else if (m.t === 'secret'){
+    if (S.phase !== 'setup' || S.secrets[p] || !valid(m.v)) return;
+    S.secrets[p] = m.v;
+    if (S.secrets[0] && S.secrets[1]){ S.phase = 'play'; S.turn = S.first; S.deadline = Date.now()+TURN_MS; }
+  }
+  else if (m.t === 'guess'){ if (S.phase !== 'play' || S.turn !== p || !valid(m.v)) return; doGuess(p, m.v); }
+  else if (m.t === 'rematch'){
+    if (S.phase !== 'end') return;
+    S.rematch[p] = true;
+    if (S.rematch[0] && S.rematch[1]) resetRound(1 - S.first);
+  }
+  else return;
+  sync();
+}
+function makeView(i){
+  const o = 1 - i;
+  return {me:i, code:S.code, ready:S.ready, phase:S.phase, mode:S.mode, digits:S.digits, names:S.names, online:S.online,
+    set:[!!S.secrets[0], !!S.secrets[1]], mySecret:S.secrets[i], oppSecret:S.phase==='end'?S.secrets[o]:null,
+    turn:S.turn, first:S.first, hist:S.hist, last:S.last, winner:S.winner, rematch:S.rematch, note:S.note, wins:S.wins,
+    left:S.phase==='play'?Math.max(0,S.deadline-Date.now()):0, bot:role==='bot'};
+}
+function sync(){
+  if (!S || role === 'guest') return;
+  if (role === 'bot') botThink();
+  view = makeView(0); localDeadline = Date.now() + view.left;
+  render();
+  if (conn && conn.open) conn.send({t:'state', s:makeView(1)});
+}
+
+/* ---------- BOT ---------- */
+function botThink(){
+  if (botBusy) return;
+  if (S.phase === 'setup' && !S.secrets[1]){
+    botBusy = true; setTimeout(() => { botBusy = false; if (role==='bot') act(1, {t:'secret', v:randNum(S.digits)}); }, 800);
+  } else if (S.phase === 'play' && S.turn === 1){
+    botBusy = true; setTimeout(() => { botBusy = false; if (role==='bot' && S.phase==='play' && S.turn===1) act(1, {t:'guess', v:botGuess()}); }, 1100 + Math.random()*1300);
+  } else if (S.phase === 'end') S.rematch[1] = true;
+}
+function botGuess(){
+  const d = S.digits, h = S.hist[1].filter(x => x.g !== null);
+  if (S.mode === 'hl'){
+    let lo = 0, hi = 10**d - 1;
+    for (const x of h){ if (x.r === 'up') lo = Math.max(lo, +x.g + 1); else if (x.r === 'down') hi = Math.min(hi, +x.g - 1); }
+    const v = lo + Math.floor((hi - lo) * (.3 + Math.random()*.4));
+    return String(v).padStart(d, '0');
+  }
+  const N = 10**d, st = Math.floor(Math.random()*N);
+  for (let k = 0; k < N; k++){
+    const c = String((st + k) % N).padStart(d, '0');
+    if (h.every(x => cnt(x.g, c) === x.r) && !h.some(x => x.g === c)) return c;
+  }
+  return randNum(d);
+}
+
+/* ---------- MẠNG ---------- */
+function hostRoom(){
+  role = 'host'; S = newState(); S.code = genCode(); ui.screen = 'game';
+  peer = new Peer(PREFIX + S.code);
+  peer.on('open', () => { S.ready = true; sync(); });
+  peer.on('error', e => {
+    if (role !== 'host') return;
+    if (e.type === 'unavailable-id'){ leave(); hostRoom(); }
+    else if (e.type !== 'peer-unavailable'){ S.note = {k:'net', v:e.type}; sync(); }
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch(e) {} });
+  peer.on('connection', c => {
+    if (conn && conn.open){ c.on('open', () => { c.send({t:'full'}); setTimeout(() => c.close(), 400); }); return; }
+    conn = c;
+    c.on('data', m => { if (conn === c) act(1, m); });
+    c.on('open', () => sync());
+    c.on('close', () => {
+      if (conn !== c || role !== 'host') return;
+      conn = null; S.online[1] = false; S.names[1] = ''; resetRound(S.first); S.phase = 'lobby'; S.wins = [0,0];
+      S.note = {k:'oppLeft'}; sync();
+    });
+  });
+  sync();
+}
+function botRoom(){
+  role = 'bot'; S = newState(); S.names[1] = T().botName; S.online[1] = true; S.ready = true; ui.screen = 'game'; sync();
+}
+function joinRoom(code){
+  role = 'guest'; view = null; ui.screen = 'game'; ui.msg = {k:'joining', v:code}; render();
+  peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect(PREFIX + code, {reliable:true});
+    conn.on('open', () => conn.send({t:'join', name:myName}));
+    conn.on('data', m => {
+      if (role !== 'guest') return;
+      if (m.t === 'state'){ view = m.s; localDeadline = Date.now() + view.left; render(); }
+      else if (m.t === 'full') fail({k:'full', v:code});
+    });
+    conn.on('close', () => { if (role === 'guest') fail({k:'lost'}); });
+  });
+  peer.on('error', e => { if (role === 'guest') fail(e.type === 'peer-unavailable' ? {k:'notFound', v:code} : {k:'netErr', v:e.type}); });
+}
+function leave(){
+  role = null; const c = conn, p = peer; conn = null; peer = null; S = null; view = null; botBusy = false;
+  try { c && c.close(); } catch(e) {}
+  try { p && p.destroy(); } catch(e) {}
+}
+function fail(m){ leave(); ui.screen = 'home'; ui.err = m; render(); }
+function send(m){ if (role === 'guest'){ if (conn && conn.open) conn.send(m); } else act(0, m); }
+
+/* ---------- GIAO DIỆN ---------- */
+const modeName = k => T().modes[k][0], modeDesc = k => T().modes[k][1];
+function homeHTML(){
+  const t = T();
+  const hashCode = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
+  const jc = $('#jc'), nm = $('#nm');
+  const codeVal = jc ? jc.value : hashCode, nameVal = nm ? nm.value : myName;
+  return `<section class="hero">
+  <div>
+    <h1>${t.heroTitle}</h1>
+    <p class="mute">${t.heroSub}</p>
+    <div class="lock" aria-hidden="true"><i>?</i><i>?</i><i>?</i><i>?</i><i>?</i></div>
+    <div class="rules">
+      <div><b>${modeName('hl')}</b> · ${modeDesc('hl')}</div>
+      <div><b>${modeName('pos')}</b> · ${modeDesc('pos')}</div>
+      <div>${t.ruleTurn(TURN_MS/1000)}</div>
+    </div>
+  </div>
+  <form class="card stack" id="homeForm">
+    <h2>${t.play}</h2>
+    <label class="mute" for="nm">${t.yourName}</label>
+    <input class="field" id="nm" maxlength="16" placeholder="${t.namePh}" value="${esc(nameVal)}" autocomplete="off">
+    <button class="btn" type="button" data-a="host">${t.create}</button>
+    <div class="row">
+      <input class="field" id="jc" maxlength="5" placeholder="${t.codePh}" value="${esc(codeVal)}" style="text-transform:uppercase;letter-spacing:.2em" autocomplete="off">
+      <button class="btn alt" type="submit">${t.join}</button>
+    </div>
+    <button class="btn ghost" type="button" data-a="bot">${t.bot}</button>
+    <div class="err" role="alert">${esc(msgText(ui.err))}</div>
+  </form>
+</section>`;
+}
+
+function resultHTML(r, d){
+  const t = T();
+  if (r === 'win') return `<span class="r win">${t.hit}</span>`;
+  if (r === 'time') return `<span class="r time">${t.timeout}</span>`;
+  if (r === 'up') return `<span class="r up">${t.higher}</span>`;
+  if (r === 'down') return `<span class="r down">${t.lower}</span>`;
+  return `<span class="r"><span class="pips">${Array.from({length:d},(_, k)=>`<s class="${k<r?'on':''}"></s>`).join('')}</span>${t.right(r, d)}</span>`;
+}
+function histHTML(list, d){
+  if (!list.length) return `<p class="mute" style="margin:12px 0 0">${T().noGuess}</p>`;
+  return `<ol class="hist">${list.map((x, k) => ({x, k})).reverse().map(({x, k}) =>
+    `<li><span class="n">#${k+1}</span>${x.g === null ? '<span class="mute">—</span>' : tiles(x.g, 'sm')}${resultHTML(x.r, d)}</li>`).join('')}</ol>`;
+}
+function rangeHTML(list, d){
+  if (view.mode !== 'hl') return '';
+  let lo = 0, hi = 10**d - 1;
+  for (const x of list){ if (x.r === 'up') lo = Math.max(lo, +x.g + 1); else if (x.r === 'down') hi = Math.min(hi, +x.g - 1); }
+  return `<div class="range">${T().range(String(lo).padStart(d,'0'), String(hi).padStart(d,'0'))}</div>`;
+}
+
+function lobbyHTML(v){
+  const t = T(), isHost = v.me === 0, opp = v.names[1];
+  return `${v.note ? `<div class="note">${esc(noteText(v.note))}</div>` : ''}
+  <div class="stack">
+  ${v.bot ? '' : `<div class="card">
+    <div class="mute">${t.roomCode}</div>
+    <div class="row" style="align-items:center"><span class="code">${v.ready ? esc(v.code) : '…'}</span>
+    ${isHost && v.ready ? `<button class="btn ghost" data-a="copy" style="flex:0 0 auto">${t.copy}</button>` : ''}</div>
+    ${!v.ready ? `<p class="mute">${t.opening}</p>` : ''}
+  </div>`}
+  <div class="card">
+    <h2>${t.mode}</h2>
+    <div class="modes">${['hl','pos'].map(k =>
+      `<button class="mode ${v.mode===k?'on':''}" data-a="mode" data-v="${k}" ${isHost?'':'disabled'}><b>${modeName(k)}</b><span>${modeDesc(k)}</span></button>`).join('')}</div>
+    <div class="row" style="align-items:center;margin-top:14px">
+      <span class="mute" style="flex:0 0 auto">${t.digits}</span>
+      <span class="seg" style="flex:0 0 auto">${[4,5].map(n => `<button data-a="dig" data-v="${n}" class="${v.digits===n?'on':''}" ${isHost?'':'disabled'}>${n}</button>`).join('')}</span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>${t.players}</h2>
+    <div class="pl"><span class="dot on"></span><b>${esc(v.names[0])}</b><span class="mute">${t.host}</span></div>
+    <div class="pl"><span class="dot ${v.online[1]?'on':''}"></span>${v.online[1] ? `<b>${esc(opp)}</b>` : `<span class="mute">${t.waitOpp}</span>`}</div>
+    <div style="margin-top:16px">${isHost
+      ? `<button class="btn" data-a="start" ${v.online[1]?'':'disabled'}>${t.start}</button>`
+      : `<p class="mute" style="margin:0">${t.waitHost}</p>`}</div>
+  </div></div>`;
+}
+
+function setupHTML(v){
+  const t = T(), opp = esc(v.names[1 - v.me]), oppSet = v.set[1 - v.me];
+  return `<div class="card stack" style="max-width:520px;margin:0 auto;text-align:center">
+    <h2>${t.pickSecret}</h2>
+    <p class="mute" style="margin:0">${t.setupInfo(modeName(v.mode), v.digits)}</p>
+    ${v.mySecret
+      ? `<div>${tiles(v.mySecret)}</div><p class="mute">${t.locked} ${oppSet ? '' : t.waitPick(opp)}</p>`
+      : `<form id="secForm" class="stack">
+          <input class="field num" id="gin" inputmode="numeric" maxlength="${v.digits}" placeholder="${'•'.repeat(v.digits)}" autocomplete="off">
+          <button class="btn" type="submit">${t.lock}</button>
+          <button class="btn ghost" type="button" data-a="randsec">${t.random}</button>
+          <div class="err" id="ferr"></div></form>
+         <p class="mute">${oppSet ? t.oppLocked(opp) : t.oppPicking(opp)}</p>`}
+  </div>`;
+}
+
+function playHTML(v){
+  const t = T(), me = v.me, op = 1 - me, opp = esc(v.names[op]), mine = v.turn === me, d = v.digits;
+  return `${v.last ? `<div class="note">${mine ? t.lastMine : t.lastOpp(opp)}</div>` : ''}
+  <div class="turn"><h2>${mine ? t.yourTurn : t.theirTurn(opp)}</h2><span class="tag">${v.first === me ? t.youFirst : t.theyFirst(opp)}</span><b id="tnum" style="font:700 22px 'Space Mono',monospace">${Math.ceil(v.left/1000)}s</b></div>
+  <div class="bar"><i id="tbar" style="width:${v.left/TURN_MS*100}%"></i></div>
+  <div class="board">
+    <div class="card ${mine ? 'active' : ''}">
+      <h2>${t.crackTheirs(opp)}</h2>
+      <form id="guessForm" class="gform">
+        <input class="field num" id="gin" inputmode="numeric" maxlength="${d}" placeholder="${'•'.repeat(d)}" autocomplete="off" ${mine ? '' : 'disabled'}>
+        <button class="btn" type="submit" ${mine ? '' : 'disabled'} style="flex:0 0 auto">${t.guess}</button>
+      </form>
+      <div class="err" id="ferr"></div>
+      ${rangeHTML(v.hist[me], d)}
+      ${histHTML(v.hist[me], d)}
+    </div>
+    <div class="card mine ${mine ? '' : 'active'}">
+      <h2>${t.crackYours(opp)}</h2>
+      <div class="mute" style="margin-bottom:6px">${t.yourSecret}</div>
+      ${tiles(v.mySecret)}
+      ${histHTML(v.hist[op], d)}
+    </div>
+  </div>`;
+}
+
+function endHTML(v){
+  const t = T(), me = v.me, op = 1 - me, opp = esc(v.names[op]);
+  const head = v.winner === 'draw' ? t.draw : v.winner === me ? t.youWin : t.theyWin(opp);
+  const col = v.winner === 'draw' ? 'var(--gold)' : v.winner === me ? '#5be38a' : 'var(--acc)';
+  return `<div class="card stack" style="text-align:center">
+    <p class="big" style="color:${col}">${head}</p>
+    <p class="mute" style="margin:0">${t.score}: ${esc(v.names[me])} <b>${v.wins[me]}</b> – <b>${v.wins[op]}</b> ${opp}</p>
+    <div class="board" style="text-align:left">
+      <div class="card"><div class="mute">${t.theirNum(opp)}</div>${tiles(v.oppSecret)}<p class="mute" style="margin:8px 0 0">${t.youGuessed(v.hist[me].length)}</p></div>
+      <div class="card"><div class="mute">${t.yourNum}</div>${tiles(v.mySecret)}<p class="mute" style="margin:8px 0 0">${t.theyGuessed(opp, v.hist[op].length)}</p></div>
+    </div>
+    <div class="row" style="justify-content:center">
+      ${v.rematch[me] ? `<p class="mute">${t.waitRematch(opp)}</p>` : `<button class="btn" data-a="rematch" style="flex:0 0 auto">${t.rematch}${v.rematch[op] ? t.oppReady : ''}</button>`}
+    </div>
+  </div>`;
+}
+
+function render(){
+  const t = T(), app = $('#app'), gi = $('#gin');
+  const draft = gi ? gi.value : '', foc = gi && document.activeElement === gi;
+  document.documentElement.lang = lang;
+  document.title = lang === 'en' ? 'Guess the Number PvP' : 'Đoán Số PvP';
+  $('#logo').innerHTML = t.logo; $('#hquit').textContent = t.quit;
+  $('#hlang').textContent = lang === 'en' ? 'VI' : 'EN';
+  $('#hquit').hidden = ui.screen === 'home';
+  if (ui.screen === 'home'){ $('#htag').textContent = t.tagHome; app.innerHTML = homeHTML(); return; }
+  if (!view){ app.innerHTML = `<div class="card" style="text-align:center"><p>${esc(msgText(ui.msg))}</p></div>`; return; }
+  const v = view;
+  $('#htag').textContent = modeName(v.mode) + ' · ' + t.digitsN(v.digits) + (v.bot ? ' · ' + t.vsBot : '');
+  app.innerHTML = v.phase === 'lobby' ? lobbyHTML(v) : v.phase === 'setup' ? setupHTML(v) : v.phase === 'play' ? playHTML(v) : endHTML(v);
+  const key = v.phase + (v.phase === 'play' ? v.turn + ':' + v.hist[0].length + v.hist[1].length : '');
+  const ng = $('#gin');
+  if (ng && !ng.disabled){
+    if (key === ui.draftKey) ng.value = draft;
+    if (foc || key !== ui.draftKey) ng.focus({preventScroll:true});
+  }
+  ui.draftKey = key;
+}
+
+function readNum(){
+  const gi = $('#gin'), v = (gi.value || '').trim(), d = view.digits;
+  if (!new RegExp('^\\d{' + d + '}$').test(v)){ $('#ferr').textContent = T().needDigits(d); gi.focus(); return null; }
+  return v;
+}
+function saveName(){
+  const n = ($('#nm') ? $('#nm').value : myName).trim().slice(0,16);
+  myName = n || T().defName;
+  try { localStorage.setItem('doanso-name', myName); } catch(e) {}
+}
+
+const app = $('#app');
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'lang'){ lang = lang === 'en' ? 'vi' : 'en'; try { localStorage.setItem('doanso-lang', lang); } catch(err) {} render(); }
+  else if (a === 'host'){ saveName(); ui.err = null; hostRoom(); }
+  else if (a === 'bot'){ saveName(); ui.err = null; botRoom(); }
+  else if (a === 'quit'){ leave(); ui.screen = 'home'; render(); }
+  else if (a === 'copy'){ try { navigator.clipboard.writeText(view.code).then(() => { b.textContent = T().copied; }, () => {}); } catch(err) {} }
+  else if (a === 'mode' && S && view.me === 0){ S.mode = b.dataset.v; S.digits = DEF_DIGITS[S.mode]; sync(); }
+  else if (a === 'dig' && S && view.me === 0){ S.digits = +b.dataset.v; sync(); }
+  else if (a === 'start' && S){ resetRound(S.first); sync(); }
+  else if (a === 'randsec'){ send({t:'secret', v:randNum(view.digits)}); }
+  else if (a === 'rematch'){ send({t:'rematch'}); }
+});
+app.addEventListener('submit', e => {
+  e.preventDefault();
+  const id = e.target.id;
+  if (id === 'homeForm'){
+    saveName();
+    const code = ($('#jc').value || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (code.length !== 5){ ui.err = {k:'codeLen'}; render(); return; }
+    ui.err = null; joinRoom(code);
+  } else if (id === 'secForm'){ const v = readNum(); if (v) send({t:'secret', v}); }
+  else if (id === 'guessForm'){ const v = readNum(); if (v) send({t:'guess', v}); }
+});
+app.addEventListener('input', e => {
+  if (e.target.id === 'gin'){ e.target.value = e.target.value.replace(/\D/g, ''); const f = $('#ferr'); if (f) f.textContent = ''; }
+});
+
+setInterval(() => {
+  if (S && role !== 'guest' && S.phase === 'play' && Date.now() > S.deadline){ doGuess(S.turn, null); sync(); }
+  const b = $('#tbar');
+  if (b && view && view.phase === 'play'){
+    const l = Math.max(0, localDeadline - Date.now());
+    b.style.width = (l / TURN_MS * 100) + '%'; b.classList.toggle('low', l < 8000);
+    $('#tnum').textContent = Math.ceil(l / 1000) + 's';
+  }
+}, 200);
+
+if (typeof Peer === 'undefined') ui.err = {k:'noLib'};
+render();
+}
+</script>
+</body>
+</html>
