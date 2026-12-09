@@ -666,7 +666,9 @@ function shareText(v){
 function shareOrCopy(data, btn){
   const txt = data.text + (data.url ? '\n' + data.url : '');
   const copy = () => copyText(txt).then(ok => { if (ok && btn) btn.textContent = T().copiedRes; });
-  if (navigator.share){ navigator.share(data).catch(e => { if (!e || e.name !== 'AbortError') copy(); }); return; }
+  // PC: copy thẳng vào clipboard · điện thoại/máy cảm ứng: mở bảng chia sẻ của máy
+  const mobile = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (mobile && navigator.share){ navigator.share(data).catch(e => { if (!e || e.name !== 'AbortError') copy(); }); return; }
   copy();
 }
 function copyText(txt){
